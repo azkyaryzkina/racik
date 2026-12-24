@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WARNA } from '@/constants/warna';
 
 const GAYA_KESULITAN = {
@@ -16,7 +16,7 @@ const GAYA_KESULITAN = {
 /**
  * Menampilkan satu kartu resep dalam grid dua kolom.
  */
-export default function KartuResep({ resep }) {
+export default function KartuResep({ resep, tersimpan = false, onToggleSimpan }) {
   const totalWaktu = resep.prepTimeMinutes + resep.cookTimeMinutes;
   const warnaKesulitan = GAYA_KESULITAN[resep.difficulty] ?? {
     latar: WARNA.latarGambar,
@@ -25,11 +25,33 @@ export default function KartuResep({ resep }) {
 
   return (
     <View style={styles.kartu}>
-      <Image
-        source={{ uri: resep.image }}
-        style={styles.gambar}
-        resizeMode="cover"
-      />
+      <View style={styles.wadahGambar}>
+        <Image
+          source={{ uri: resep.image }}
+          style={styles.gambar}
+          resizeMode="cover"
+        />
+        <Pressable
+          onPress={() => onToggleSimpan?.(resep.id)}
+          style={({ pressed }) => [
+            styles.tombolBookmark,
+            pressed && styles.tombolBookmarkDitekan,
+          ]}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            tersimpan
+              ? `Hapus ${resep.name} dari tersimpan`
+              : `Simpan ${resep.name}`
+          }
+        >
+          <Ionicons
+            name={tersimpan ? 'bookmark' : 'bookmark-outline'}
+            size={18}
+            color={tersimpan ? WARNA.utama : WARNA.teks}
+          />
+        </Pressable>
+      </View>
 
       <View style={styles.isi}>
         <View>
@@ -93,10 +115,31 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 14,
   },
-  gambar: {
+  wadahGambar: {
+    position: 'relative',
     width: '100%',
     aspectRatio: 4 / 3,
     backgroundColor: WARNA.latarGambar,
+  },
+  gambar: {
+    width: '100%',
+    height: '100%',
+  },
+  tombolBookmark: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: WARNA.garis,
+  },
+  tombolBookmarkDitekan: {
+    opacity: 0.75,
   },
   isi: {
     flex: 1,
