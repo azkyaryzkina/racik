@@ -18,6 +18,7 @@ export default function LayoutUtama() {
         }}
       >
         <Stack.Screen name="index" options={{ title: 'Racik' }} />
+        <Stack.Screen name="resep/[id]" options={{ title: 'Detail Resep' }} />
       </Stack>
     </>
   );

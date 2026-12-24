@@ -16,7 +16,12 @@ const GAYA_KESULITAN = {
 /**
  * Menampilkan satu kartu resep dalam grid dua kolom.
  */
-export default function KartuResep({ resep, tersimpan = false, onToggleSimpan }) {
+export default function KartuResep({
+  resep,
+  tersimpan = false,
+  onToggleSimpan,
+  onTekan,
+}) {
   const totalWaktu = resep.prepTimeMinutes + resep.cookTimeMinutes;
   const warnaKesulitan = GAYA_KESULITAN[resep.difficulty] ?? {
     latar: WARNA.latarGambar,
@@ -24,7 +29,12 @@ export default function KartuResep({ resep, tersimpan = false, onToggleSimpan })
   };
 
   return (
-    <View style={styles.kartu}>
+    <Pressable
+      onPress={() => onTekan?.(resep)}
+      style={({ pressed }) => [styles.kartu, pressed && styles.kartuDitekan]}
+      accessibilityRole="button"
+      accessibilityLabel={`Buka detail ${resep.name}`}
+    >
       <View style={styles.wadahGambar}>
         <Image
           source={{ uri: resep.image }}
@@ -32,7 +42,10 @@ export default function KartuResep({ resep, tersimpan = false, onToggleSimpan })
           resizeMode="cover"
         />
         <Pressable
-          onPress={() => onToggleSimpan?.(resep.id)}
+          onPress={(event) => {
+            event?.stopPropagation?.();
+            onToggleSimpan?.(resep.id);
+          }}
           style={({ pressed }) => [
             styles.tombolBookmark,
             pressed && styles.tombolBookmarkDitekan,
@@ -101,7 +114,7 @@ export default function KartuResep({ resep, tersimpan = false, onToggleSimpan })
           </View>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -114,6 +127,9 @@ const styles = StyleSheet.create({
     borderColor: WARNA.garis,
     overflow: 'hidden',
     marginBottom: 14,
+  },
+  kartuDitekan: {
+    opacity: 0.9,
   },
   wadahGambar: {
     position: 'relative',

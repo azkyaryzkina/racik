@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -9,19 +10,54 @@ import {
   View,
 } from 'react-native';
 import KartuResep from '@/components/KartuResep';
+import { LayarError, LayarMemuat } from '@/components/LayarStatus';
 import { WARNA } from '@/constants/warna';
-import { DAFTAR_RESEP } from '@/data/resep';
+import { ambilDaftarResep } from '@/lib/api';
 
 const PILIHAN_KESULITAN = ['Semua', 'Easy', 'Medium'];
 
 /**
- * Halaman utama aplikasi Racik yang menampilkan pencarian, filter kesulitan,
- * bookmark resep, dan daftar resep dalam grid dua kolom menggunakan FlatList.
+ * Halaman utama aplikasi Racik yang mengambil daftar resep dari API,
+ * menyediakan pencarian, filter kesulitan, bookmark resep, dan navigasi ke detail.
  */
 export default function Beranda() {
+  const router = useRouter();
+  const [daftarResep, setDaftarResep] = useState([]);
+  const [memuat, setMemuat] = useState(true);
+  const [pesanError, setPesanError] = useState('');
   const [kataKunci, setKataKunci] = useState('');
   const [kesulitanAktif, setKesulitanAktif] = useState('Semua');
   const [resepTersimpan, setResepTersimpan] = useState([]);
+
+  const muatDaftarResep = useCallback(async () => {
+    setMemuat(true);
+    setPesanError('');
+
+    try {
+      const hasil = await ambilDaftarResep();
+      setDaftarResep(hasil);
+    } catch (error) {
+      setPesanError(
+        error instanceof Error
+          ? error.message
+          : 'Tidak dapat memuat daftar resep.'
+      );
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    muatDaftarResep();
+  }, [muatDaftarResep]);
+
+  if (memuat) {
+    return <LayarMemuat pesan="Memuat daftar resep..." />;
+  }
+
+  if (pesanError) {
+    return <LayarError pesan={pesanError} onCobaLagi={muatDaftarResep} />;
+  }
 
   const toggleSimpan = (id) => {
     setResepTersimpan((sebelumnya) =>
@@ -32,7 +68,7 @@ export default function Beranda() {
   };
 
   const kunciBersih = kataKunci.trim().toLowerCase();
-  const resepTersaring = DAFTAR_RESEP.filter((resep) => {
+  const resepTersaring = daftarResep.filter((resep) => {
     const cocokKesulitan =
       kesulitanAktif === 'Semua' || resep.difficulty === kesulitanAktif;
     const cocokKataKunci =
@@ -105,7 +141,7 @@ export default function Beranda() {
 
         <View style={styles.barisRingkasan}>
           <Text style={styles.teksJumlah}>
-            Menampilkan {resepTersaring.length} dari {DAFTAR_RESEP.length} resep
+            Menampilkan {resepTersaring.length} dari {daftarResep.length} resep
           </Text>
           {resepTersimpan.length > 0 && (
             <View style={styles.infoTersimpan}>
@@ -131,6 +167,7 @@ export default function Beranda() {
             resep={item}
             tersimpan={resepTersimpan.includes(item.id)}
             onToggleSimpan={() => toggleSimpan(item.id)}
+            onTekan={() => router.push(`/resep/${item.id}`)}
           />
         )}
         ListEmptyComponent={
