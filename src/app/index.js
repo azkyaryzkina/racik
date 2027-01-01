@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -11,10 +11,18 @@ import {
 } from 'react-native';
 import KartuResep from '@/components/KartuResep';
 import { LayarError, LayarMemuat } from '@/components/LayarStatus';
+import TombolFilter from '@/components/TombolFilter';
 import { WARNA } from '@/constants/warna';
 import { ambilDaftarResep } from '@/lib/api';
+import { muatTersimpan, simpanTersimpan } from '@/lib/tersimpan';
 
 const PILIHAN_KESULITAN = ['Semua', 'Easy', 'Medium'];
+
+function terapkanToggleId(daftar, id) {
+  return daftar.includes(id)
+    ? daftar.filter((itemId) => itemId !== id)
+    : [...daftar, id];
+}
 
 /**
  * Halaman utama aplikasi Racik yang mengambil daftar resep dari API,
@@ -27,7 +35,12 @@ export default function Beranda() {
   const [pesanError, setPesanError] = useState('');
   const [kataKunci, setKataKunci] = useState('');
   const [kesulitanAktif, setKesulitanAktif] = useState('Semua');
+  const [hanyaTersimpan, setHanyaTersimpan] = useState(false);
   const [resepTersimpan, setResepTersimpan] = useState([]);
+  const [sudahTerhidrasi, setSudahTerhidrasi] = useState(false);
+  const sudahTerhidrasiRef = useRef(false);
+  const antreanTogglePraHidrasiRef = useRef([]);
+  const lewatiSimpanAwalRef = useRef(true);
 
   const muatDaftarResep = useCallback(async () => {
     setMemuat(true);
@@ -51,6 +64,61 @@ export default function Beranda() {
     muatDaftarResep();
   }, [muatDaftarResep]);
 
+  useEffect(() => {
+    let aktif = true;
+
+    async function inisialisasiTersimpan() {
+      try {
+        const data = await muatTersimpan();
+        if (!aktif) {
+          return;
+        }
+
+        const aksiTertunda = antreanTogglePraHidrasiRef.current;
+        antreanTogglePraHidrasiRef.current = [];
+        lewatiSimpanAwalRef.current = aksiTertunda.length === 0;
+
+        const hasilGabungan = aksiTertunda.reduce(
+          (daftar, idTertunda) => terapkanToggleId(daftar, idTertunda),
+          data
+        );
+        setResepTersimpan(hasilGabungan);
+      } catch {
+        if (!aktif) {
+          return;
+        }
+
+        const adaAksiTertunda = antreanTogglePraHidrasiRef.current.length > 0;
+        antreanTogglePraHidrasiRef.current = [];
+        lewatiSimpanAwalRef.current = !adaAksiTertunda;
+      } finally {
+        if (aktif) {
+          sudahTerhidrasiRef.current = true;
+          setSudahTerhidrasi(true);
+        }
+      }
+    }
+
+    inisialisasiTersimpan();
+
+    return () => {
+      aktif = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sudahTerhidrasi) {
+      return;
+    }
+
+    if (lewatiSimpanAwalRef.current) {
+      lewatiSimpanAwalRef.current = false;
+      return;
+    }
+
+    simpanTersimpan(resepTersimpan);
+  }, [resepTersimpan, sudahTerhidrasi]);
+
   if (memuat) {
     return <LayarMemuat pesan="Memuat daftar resep..." />;
   }
@@ -60,15 +128,17 @@ export default function Beranda() {
   }
 
   const toggleSimpan = (id) => {
-    setResepTersimpan((sebelumnya) =>
-      sebelumnya.includes(id)
-        ? sebelumnya.filter((itemId) => itemId !== id)
-        : [...sebelumnya, id]
-    );
+    if (!sudahTerhidrasiRef.current) {
+      antreanTogglePraHidrasiRef.current.push(id);
+    }
+
+    setResepTersimpan((sebelumnya) => terapkanToggleId(sebelumnya, id));
   };
 
   const kunciBersih = kataKunci.trim().toLowerCase();
   const resepTersaring = daftarResep.filter((resep) => {
+    const cocokTersimpan =
+      !hanyaTersimpan || resepTersimpan.includes(resep.id);
     const cocokKesulitan =
       kesulitanAktif === 'Semua' || resep.difficulty === kesulitanAktif;
     const cocokKataKunci =
@@ -76,13 +146,27 @@ export default function Beranda() {
       resep.name.toLowerCase().includes(kunciBersih) ||
       resep.cuisine.toLowerCase().includes(kunciBersih);
 
-    return cocokKesulitan && cocokKataKunci;
+    return cocokTersimpan && cocokKesulitan && cocokKataKunci;
   });
 
   const resetPencarianDanFilter = () => {
     setKataKunci('');
     setKesulitanAktif('Semua');
+    setHanyaTersimpan(false);
   };
+
+  const belumAdaTersimpan = hanyaTersimpan && resepTersimpan.length === 0;
+  const ikonKosong = belumAdaTersimpan
+    ? 'bookmark-outline'
+    : 'restaurant-outline';
+  const judulKosong = belumAdaTersimpan
+    ? 'Belum ada resep tersimpan'
+    : 'Resep tidak ditemukan';
+  const pesanKosong = belumAdaTersimpan
+    ? 'Tekan ikon bookmark pada kartu resep untuk menyimpannya di sini.'
+    : hanyaTersimpan
+      ? 'Tidak ada resep tersimpan yang cocok dengan pencarian atau filter kesulitan.'
+      : 'Coba ubah kata kunci pencarian atau pilih tingkat kesulitan lain.';
 
   return (
     <View style={styles.layar}>
@@ -113,6 +197,21 @@ export default function Beranda() {
               <Ionicons name="close-circle" size={18} color={WARNA.teksRedup} />
             </Pressable>
           )}
+        </View>
+
+        <View style={styles.barisFilter}>
+          <TombolFilter
+            label="Semua"
+            ikon="grid-outline"
+            aktif={!hanyaTersimpan}
+            onTekan={() => setHanyaTersimpan(false)}
+          />
+          <TombolFilter
+            label={`Tersimpan (${resepTersimpan.length})`}
+            ikon="bookmark-outline"
+            aktif={hanyaTersimpan}
+            onTekan={() => setHanyaTersimpan(true)}
+          />
         </View>
 
         <View style={styles.barisFilter}>
@@ -172,16 +271,12 @@ export default function Beranda() {
         )}
         ListEmptyComponent={
           <View style={styles.kosong}>
-            <Ionicons
-              name="restaurant-outline"
-              size={40}
-              color={WARNA.teksRedup}
-            />
-            <Text style={styles.judulKosong}>Resep tidak ditemukan</Text>
-            <Text style={styles.subjudulKosong}>
-              Coba ubah kata kunci pencarian atau pilih tingkat kesulitan lain.
-            </Text>
-            {(kataKunci.length > 0 || kesulitanAktif !== 'Semua') && (
+            <Ionicons name={ikonKosong} size={40} color={WARNA.teksRedup} />
+            <Text style={styles.judulKosong}>{judulKosong}</Text>
+            <Text style={styles.subjudulKosong}>{pesanKosong}</Text>
+            {(kataKunci.length > 0 ||
+              kesulitanAktif !== 'Semua' ||
+              hanyaTersimpan) && (
               <Pressable
                 onPress={resetPencarianDanFilter}
                 style={styles.tombolReset}
